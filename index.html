@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Lido — Gestione Accessi</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #ffffff; --bg2: #f5f5f3;
+      --text: #1a1a18; --text2: #6b6b68;
+      --border: rgba(0,0,0,0.12); --border2: rgba(0,0,0,0.22);
+      --radius: 10px; --radius-lg: 14px;
+      --green-bg: #E1F5EE; --green: #1D9E75; --green-text: #085041;
+      --red-bg: #FCEBEB; --red: #E24B4A; --red-text: #791F1F;
+      --yellow-bg: #FAEEDA; --yellow: #BA7517; --yellow-text: #633806;
+      --blue-bg: #E6F1FB; --blue: #185FA5; --blue-text: #0C447C;
+    }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg2); color: var(--text); font-size: 16px; min-height: 100vh; }
+    header { background: var(--bg); border-bottom: 0.5px solid var(--border); padding: 12px 16px; display: flex; align-items: center; gap: 10px; position: sticky; top: 0; z-index: 10; }
+    header h1 { font-size: 17px; font-weight: 600; flex: 1; }
+    .sync-dot { width: 8px; height: 8px; border-radius: 50%; background: #ccc; display: inline-block; }
+    .sync-dot.ok { background: var(--green); }
+    .sync-dot.err { background: var(--red); }
+    .tabs { display: flex; background: var(--bg); border-bottom: 0.5px solid var(--border); }
+    .tab { flex: 1; padding: 11px 4px; font-size: 13px; border: none; background: none; color: var(--text2); cursor: pointer; border-bottom: 2px solid transparent; font-family: inherit; }
+    .tab.active { color: var(--text); border-bottom-color: var(--text); font-weight: 500; }
+    .panel { display: none; padding: 14px; }
+    .panel.active { display: block; }
+    .card { background: var(--bg); border-radius: var(--radius-lg); border: 0.5px solid var(--border); padding: 14px; margin-bottom: 12px; }
+
+    /* mode toggle */
+    .mode-toggle { display: flex; gap: 8px; margin-bottom: 14px; }
+    .mode-btn { flex: 1; padding: 10px 6px; border: 0.5px solid var(--border2); border-radius: var(--radius); background: none; color: var(--text2); font-size: 13px; cursor: pointer; font-family: inherit; }
+    .mode-btn.active { background: var(--text); color: var(--bg); border-color: var(--text); }
+
+    /* doc type toggle */
+    .doc-toggle { display: flex; gap: 8px; margin-bottom: 14px; }
+    .doc-btn { flex: 1; padding: 9px 4px; border: 0.5px solid var(--border2); border-radius: var(--radius); background: none; color: var(--text2); font-size: 13px; cursor: pointer; font-family: inherit; text-align: center; }
+    .doc-btn.active { background: var(--blue); color: #fff; border-color: var(--blue); }
+
+    /* camera */
+    .camera-wrap { position: relative; width: 100%; background: #000; border-radius: var(--radius-lg); overflow: hidden; margin-bottom: 12px; aspect-ratio: 4/3; }
+    #video { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .camera-overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+    .scan-frame { width: 76%; aspect-ratio: 2.9/1; border: 2.5px solid rgba(255,255,255,0.85); border-radius: 8px; box-shadow: 0 0 0 9999px rgba(0,0,0,0.48); }
+    .scan-frame.patente { aspect-ratio: 1.6/1; width: 72%; }
+    .scan-line { position: absolute; left: 12%; right: 12%; height: 2px; background: var(--green); animation: scanline 2s linear infinite; }
+    @keyframes scanline { 0%{top:28%} 50%{top:68%} 100%{top:28%} }
+    .camera-hint { position: absolute; bottom: 10px; left: 0; right: 0; text-align: center; color: rgba(255,255,255,0.9); font-size: 13px; }
+    #canvas { display: none; }
+
+    /* buttons */
+    .btn { width: 100%; height: 50px; border-radius: var(--radius); border: none; font-size: 16px; font-weight: 600; cursor: pointer; font-family: inherit; -webkit-tap-highlight-color: transparent; }
+    .btn:active { opacity: 0.75; transform: scale(0.98); }
+    .btn-primary { background: var(--text); color: var(--bg); }
+    .btn-green { background: var(--green); color: #fff; }
+    .btn-secondary { background: none; border: 0.5px solid var(--border2); color: var(--text); height: 44px; font-size: 14px; font-weight: 500; }
+    .btn-sm { height: 40px; font-size: 14px; font-weight: 500; }
+    .btn-reset { background: none; border: none; color: var(--text2); font-size: 13px; cursor: pointer; text-decoration: underline; display: block; text-align: center; width: 100%; margin-top: 10px; font-family: inherit; padding: 6px; }
+
+    /* form */
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+    .form-row.full { grid-template-columns: 1fr; }
+    .form-group { display: flex; flex-direction: column; gap: 5px; }
+    label { font-size: 12px; color: var(--text2); font-weight: 500; }
+    input[type="text"], input[type="date"], select { width: 100%; height: 44px; padding: 0 12px; border-radius: var(--radius); border: 0.5px solid var(--border2); background: var(--bg); color: var(--text); font-size: 15px; font-family: inherit; -webkit-appearance: none; appearance: none; }
+    input:focus, select:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px rgba(24,95,165,0.12); }
+    input.filled { border-color: var(--green); background: #f0fdf8; }
+
+    /* result */
+    .result-box { border-radius: var(--radius-lg); padding: 24px 16px; margin-top: 14px; text-align: center; }
+    .result-box.ok { background: var(--green-bg); border: 1.5px solid var(--green); }
+    .result-box.no { background: var(--red-bg); border: 1.5px solid var(--red); }
+    .result-box.warn { background: var(--yellow-bg); border: 1.5px solid var(--yellow); }
+    .result-emoji { font-size: 40px; margin-bottom: 8px; }
+    .result-title { font-size: 21px; font-weight: 700; margin-bottom: 6px; }
+    .result-sub { font-size: 14px; line-height: 1.5; opacity: 0.9; }
+    .result-box.ok .result-title, .result-box.ok .result-sub { color: var(--green-text); }
+    .result-box.no .result-title, .result-box.no .result-sub { color: var(--red-text); }
+    .result-box.warn .result-title, .result-box.warn .result-sub { color: var(--yellow-text); }
+
+    /* stats */
+    .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+    .stat-card { background: var(--bg); border-radius: var(--radius); border: 0.5px solid var(--border); padding: 14px; }
+    .stat-label { font-size: 12px; color: var(--text2); margin-bottom: 4px; }
+    .stat-value { font-size: 28px; font-weight: 700; }
+    .stat-sub { font-size: 11px; color: var(--text2); margin-top: 2px; }
+
+    /* day tabs */
+    .day-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 12px; -webkit-overflow-scrolling: touch; }
+    .day-tab { padding: 6px 14px; border-radius: 99px; border: 0.5px solid var(--border2); font-size: 13px; cursor: pointer; background: none; color: var(--text2); white-space: nowrap; font-family: inherit; }
+    .day-tab.active { background: var(--text); color: var(--bg); border-color: var(--text); }
+
+    /* log table */
+    .log-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 420px; }
+    th { text-align: left; padding: 8px 10px; color: var(--text2); border-bottom: 0.5px solid var(--border); font-weight: 500; }
+    td { padding: 10px; border-bottom: 0.5px solid var(--border); vertical-align: middle; }
+    .badge { display: inline-block; padding: 3px 9px; border-radius: 99px; font-size: 11px; font-weight: 600; }
+    .badge-ok { background: var(--green-bg); color: var(--green-text); }
+    .badge-no { background: var(--red-bg); color: var(--red-text); }
+    .badge-minor { background: var(--blue-bg); color: var(--blue-text); }
+
+    /* normativa */
+    .rule-card { background: var(--bg); border: 0.5px solid var(--border); border-radius: var(--radius); padding: 14px; margin-bottom: 10px; }
+    .rule-title { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+    .rule-desc { font-size: 13px; color: var(--text2); line-height: 1.5; }
+    .comune-list { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+    .comune-tag { background: var(--blue-bg); color: var(--blue-text); padding: 4px 12px; border-radius: 99px; font-size: 12px; font-weight: 500; }
+    .section-title { font-size: 13px; font-weight: 600; color: var(--text2); text-transform: uppercase; letter-spacing: 0.06em; margin: 14px 0 10px; }
+    hr { border: none; border-top: 0.5px solid var(--border); margin: 14px 0; }
+    .note { font-size: 12px; color: var(--text2); text-align: center; margin-top: 8px; line-height: 1.6; }
+
+    /* sync toast */
+    .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #222; color: #fff; padding: 10px 20px; border-radius: 99px; font-size: 13px; opacity: 0; transition: opacity 0.3s; pointer-events: none; z-index: 99; white-space: nowrap; }
+    .toast.show { opacity: 1; }
+
+    .sheets-link { display: block; text-align: center; font-size: 13px; color: var(--blue); text-decoration: none; margin-top: 10px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <span style="font-size:22px;">🏖️</span>
+  <h1>Lido — Accessi</h1>
+  <span class="sync-dot" id="sync-dot" title="Stato sincronizzazione Google Sheets"></span>
+</header>
+
+<div class="tabs">
+  <button class="tab active" onclick="showTab('registrazione',this)">📋 Accesso</button>
+  <button class="tab" onclick="showTab('dashboard',this)">📊 Registro</button>
+  <button class="tab" onclick="showTab('normativa',this)">📄 Norme</button>
+</div>
+
+<!-- ===== REGISTRAZIONE ===== -->
+<div id="tab-registrazione" class="panel active">
+
+  <div class="mode-toggle">
+    <button class="mode-btn active" id="btn-cam" onclick="setMode('camera')">📷 Fotocamera</button>
+    <button class="mode-btn" id="btn-man" onclick="setMode('manual')">⌨️ Manuale</button>
+  </div>
+
+  <!-- CAMERA -->
+  <div id="mode-camera">
+    <p style="font-size:13px;color:var(--text2);margin-bottom:10px;">Tipo di documento da scansionare:</p>
+    <div class="doc-toggle">
+      <button class="doc-btn active" id="doc-ci" onclick="setDocType('ci')">🪪 Carta d'identità</button>
+      <button class="doc-btn" id="doc-pat" onclick="setDocType('patente')">🚗 Patente</button>
+    </div>
+
+    <div id="stato-camera">
+      <button class="btn btn-primary" onclick="avviaCamera()">📷 Avvia fotocamera</button>
+      <p class="note" style="margin-top:10px;">Inquadra il <strong>retro</strong> del documento</p>
+    </div>
+
+    <div id="camera-live" style="display:none;">
+      <div class="camera-wrap">
+        <video id="video" autoplay playsinline muted></video>
+        <div class="camera-overlay">
+          <div class="scan-frame" id="scan-frame"></div>
+          <div class="scan-line"></div>
+        </div>
+        <div class="camera-hint" id="camera-hint">Centra il codice a barre nel riquadro</div>
+      </div>
+      <canvas id="canvas"></canvas>
+      <p style="text-align:center;font-size:13px;color:var(--text2);margin-bottom:8px;" id="scan-status">🔍 Scansione in corso…</p>
+      <button class="btn btn-sm btn-secondary" onclick="stopCamera()">✕ Annulla</button>
+    </div>
+
+    <div id="dati-estratti" style="display:none;">
+      <div class="card">
+        <p style="font-size:12px;font-weight:600;color:var(--text2);margin-bottom:10px;" id="label-tipo-doc">🪪 CARTA D'IDENTITÀ</p>
+        <div class="form-row">
+          <div class="form-group"><label>Nome</label><input type="text" id="c-nome" readonly /></div>
+          <div class="form-group"><label>Cognome</label><input type="text" id="c-cognome" readonly /></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label>Data di nascita</label><input type="text" id="c-ddn-display" readonly /></div>
+          <div class="form-group"><label>N° documento</label><input type="text" id="c-doc" readonly /></div>
+        </div>
+        <div class="form-row full">
+          <div class="form-group">
+            <label>Comune di residenza ★ conferma</label>
+            <select id="c-comune">
+              <option value="">— seleziona —</option>
+              <option value="mandello">Mandello del Lario</option>
+              <option value="abbadia">Abbadia Lariana</option>
+              <option value="lierna">Lierna</option>
+              <option value="altro">Altro comune</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      <button class="btn btn-green" onclick="verificaAccesso('camera')">✅ Verifica e registra</button>
+      <button class="btn-reset" onclick="resetCamera()">↺ Nuova scansione</button>
+    </div>
+  </div>
+
+  <!-- MANUALE -->
+  <div id="mode-manual" style="display:none;">
+    <div class="doc-toggle">
+      <button class="doc-btn active" id="doc-ci-m" onclick="setDocTypeManual('ci')">🪪 Carta d'identità</button>
+      <button class="doc-btn" id="doc-pat-m" onclick="setDocTypeManual('patente')">🚗 Patente</button>
+    </div>
+    <div class="card">
+      <div class="form-row">
+        <div class="form-group"><label>Nome</label><input type="text" id="m-nome" placeholder="Mario" /></div>
+        <div class="form-group"><label>Cognome</label><input type="text" id="m-cognome" placeholder="Rossi" /></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Data di nascita</label><input type="date" id="m-ddn" /></div>
+        <div class="form-group"><label id="m-doc-label">N° CI</label><input type="text" id="m-ci" placeholder="CA00000AA" oninput="this.value=this.value.toUpperCase()" /></div>
+      </div>
+      <div class="form-row full">
+        <div class="form-group">
+          <label>Comune di residenza</label>
+          <select id="m-comune">
+            <option value="">— seleziona —</option>
+            <option value="mandello">Mandello del Lario</option>
+            <option value="abbadia">Abbadia Lariana</option>
+            <option value="lierna">Lierna</option>
+            <option value="altro">Altro comune</option>
+          </select>
+        </div>
+      </div>
+    </div>
+    <button class="btn btn-primary" onclick="verificaAccesso('manual')">✅ Verifica e registra</button>
+  </div>
+
+  <div id="risultato" style="display:none;margin-top:4px;"></div>
+</div>
+
+<!-- ===== DASHBOARD ===== -->
+<div id="tab-dashboard" class="panel">
+  <div class="stats-grid">
+    <div class="stat-card"><div class="stat-label">Oggi — totale</div><div class="stat-value" id="s-totale">0</div><div class="stat-sub">accessi registrati</div></div>
+    <div class="stat-card"><div class="stat-label">Ammessi</div><div class="stat-value" id="s-ok" style="color:var(--green)">0</div><div class="stat-sub">autorizzati</div></div>
+    <div class="stat-card"><div class="stat-label">Negati</div><div class="stat-value" id="s-no" style="color:var(--red)">0</div><div class="stat-sub">fuori normativa</div></div>
+    <div class="stat-card"><div class="stat-label">Minori</div><div class="stat-value" id="s-minor" style="color:var(--blue)">0</div><div class="stat-sub">autorizzati</div></div>
+  </div>
+
+  <div class="section-title">Giornate registrate</div>
+  <div class="day-tabs" id="day-tabs"><span style="font-size:13px;color:var(--text2);">Nessuna giornata ancora</span></div>
+
+  <div class="log-wrap">
+    <table>
+      <thead><tr><th>Ora</th><th>Nominativo</th><th>Doc</th><th>Comune</th><th>Esito</th></tr></thead>
+      <tbody id="log-body"><tr><td colspan="5" style="text-align:center;color:var(--text2);padding:24px;">Nessun accesso registrato oggi</td></tr></tbody>
+    </table>
+  </div>
+  <hr />
+  <button class="btn btn-secondary" onclick="esportaCSV()">⬇️ Scarica CSV giornata corrente</button>
+  <a class="sheets-link" href="https://docs.google.com/spreadsheets/d/1ijnZBobt0OHuTPF8TLveDkzpQj_C74Kyp1vyZzYuUqQ/edit" target="_blank">📊 Apri Google Sheets in tempo reale →</a>
+  <p class="note" style="margin-top:8px;">I dati vengono inviati a Google Sheets ad ogni scansione.<br>Il registro locale si azzera alla chiusura del browser.</p>
+</div>
+
+<!-- ===== NORMATIVA ===== -->
+<div id="tab-normativa" class="panel">
+  <div class="section-title">Documenti accettati</div>
+  <div class="rule-card">
+    <div class="rule-title">🪪 Carta d'identità italiana</div>
+    <div class="rule-desc">Lettura automatica del codice a barre PDF417 sul retro. Valida per tutte le verifiche anagrafiche.</div>
+  </div>
+  <div class="rule-card">
+    <div class="rule-title">🚗 Patente di guida</div>
+    <div class="rule-desc">Lettura del codice a barre PDF417 sul retro della patente italiana ed europea. Valida come documento d'identità per i maggiorenni.</div>
+  </div>
+  <div class="section-title">Regole di accesso</div>
+  <div class="rule-card">
+    <div class="rule-title">✅ Maggiorenni (18+ anni)</div>
+    <div class="rule-desc">Accesso consentito a tutti, indipendentemente dal comune di residenza.</div>
+  </div>
+  <div class="rule-card">
+    <div class="rule-title">👶 Minorenni (under 18)</div>
+    <div class="rule-desc">Accesso consentito solo ai residenti nei comuni convenzionati:</div>
+    <div class="comune-list">
+      <span class="comune-tag">Mandello del Lario</span>
+      <span class="comune-tag">Abbadia Lariana</span>
+      <span class="comune-tag">Lierna</span>
+    </div>
+  </div>
+  <div class="rule-card">
+    <div class="rule-title">🚫 Accesso negato</div>
+    <div class="rule-desc">Minorenni di comuni non convenzionati non possono accedere. Il tentativo viene registrato con esito negativo su Google Sheets.</div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.19.1/umd/index.min.js"></script>
+<script>
+  // ── Config ──
+  const SHEET_URL = 'https://script.google.com/a/macros/namelessfestival.it/s/AKfycbyf7bS8jhul_uOsE4j2C34tJMDaGsSJU3LQj2I8hGqoHxmSDLOc4seSVhQB8vr2LRLx/exec';
+  const COMUNI_ABILITATI = ['mandello','abbadia','lierna'];
+  const COMUNE_LABEL = { mandello:'Mandello del Lario', abbadia:'Abbadia Lariana', lierna:'Lierna', altro:'Altro comune' };
+
+  // ── Stato ──
+  let logPerGiorno = {}; // { 'DD/MM/YYYY': [...] }
+  let giornoAttivo = oggi();
+  let ddnISO = '';
+  let tipoDocCamera = 'ci';
+  let tipoDocManuale = 'ci';
+  let videoStream = null;
+  let scanActive = false;
+  let codeReader = null;
+
+  function oggi() {
+    return new Date().toLocaleDateString('it-IT', {day:'2-digit',month:'2-digit',year:'numeric'});
+  }
+
+  // ── Tab ──
+  function showTab(name, btn) {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('tab-'+name).classList.add('active');
+    if (name === 'dashboard') renderDashboard();
+  }
+
+  // ── Modalità ──
+  function setMode(m) {
+    document.getElementById('btn-cam').classList.toggle('active', m==='camera');
+    document.getElementById('btn-man').classList.toggle('active', m==='manual');
+    document.getElementById('mode-camera').style.display = m==='camera' ? 'block' : 'none';
+    document.getElementById('mode-manual').style.display = m==='manual' ? 'block' : 'none';
+    document.getElementById('risultato').style.display = 'none';
+    if (m !== 'camera') stopCamera();
+  }
+
+  // ── Tipo documento ──
+  function setDocType(tipo) {
+    tipoDocCamera = tipo;
+    document.getElementById('doc-ci').classList.toggle('active', tipo==='ci');
+    document.getElementById('doc-pat').classList.toggle('active', tipo==='patente');
+    const frame = document.getElementById('scan-frame');
+    const hint = document.getElementById('camera-hint');
+    if (tipo === 'patente') {
+      frame.classList.add('patente');
+      hint.textContent = 'Inquadra il retro della patente';
+    } else {
+      frame.classList.remove('patente');
+      hint.textContent = 'Centra il codice a barre nel riquadro';
+    }
+  }
+
+  function setDocTypeManual(tipo) {
+    tipoDocManuale = tipo;
+    document.getElementById('doc-ci-m').classList.toggle('active', tipo==='ci');
+    document.getElementById('doc-pat-m').classList.toggle('active', tipo==='patente');
+    document.getElementById('m-doc-label').textContent = tipo==='ci' ? 'N° CI' : 'N° Patente';
+    document.getElementById('m-ci').placeholder = tipo==='ci' ? 'CA00000AA' : 'AA000AA';
+  }
+
+  // ── Camera ──
+  async function avviaCamera() {
+    document.getElementById('stato-camera').style.display = 'none';
+    document.getElementById('camera-live').style.display = 'block';
+    document.getElementById('dati-estratti').style.display = 'none';
+    try {
+      videoStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment', width:{ideal:1280}, height:{ideal:720} }
+      });
+      const video = document.getElementById('video');
+      video.srcObject = videoStream;
+      await video.play();
+      scanActive = true;
+      avviaScan();
+    } catch(e) {
+      document.getElementById('scan-status').textContent = '❌ Fotocamera non accessibile. Controlla i permessi nelle impostazioni.';
+    }
+  }
+
+  function avviaScan() {
+    if (!window.ZXing) { setTimeout(avviaScan, 400); return; }
+    const hints = new Map();
+    hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.PDF_417]);
+    hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+    codeReader = new ZXing.BrowserMultiFormatReader(hints);
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+
+    function leggiFrame() {
+      if (!scanActive || video.readyState < 2) { requestAnimationFrame(leggiFrame); return; }
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      ctx.drawImage(video, 0, 0);
+      try {
+        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const lum = new ZXing.RGBLuminanceSource(imgData.data, canvas.width, canvas.height);
+        const bmp = new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(lum));
+        const result = codeReader.decodeBitmap(bmp);
+        if (result && result.getText()) {
+          scanActive = false;
+          stopCamera();
+          elaboraBarcode(result.getText(), tipoDocCamera);
+          return;
+        }
+      } catch(e) {}
+      requestAnimationFrame(leggiFrame);
+    }
+    video.addEventListener('playing', () => requestAnimationFrame(leggiFrame), {once:true});
+    if (video.readyState >= 3) requestAnimationFrame(leggiFrame);
+  }
+
+  function stopCamera() {
+    scanActive = false;
+    if (videoStream) { videoStream.getTracks().forEach(t => t.stop()); videoStream = null; }
+    document.getElementById('camera-live').style.display = 'none';
+    document.getElementById('stato-camera').style.display = 'block';
+  }
+
+  // ── Parsing barcode ──
+  function elaboraBarcode(raw, tipo) {
+    let nome='', cognome='', doc='';
+    ddnISO = '';
+
+    // Numero CI: 2L + 5N + 2L
+    const ciMatch = raw.match(/[A-Z]{2}[0-9]{5}[A-Z]{2}/);
+    // Numero patente italiana: formato variabile es. AA000AA o U1A000AA
+    const patMatch = raw.match(/[A-Z0-9]{7,10}/);
+
+    if (tipo === 'ci' && ciMatch) doc = ciMatch[0];
+    else if (tipo === 'patente' && patMatch) doc = patMatch[0];
+    else if (ciMatch) doc = ciMatch[0];
+
+    // Data nascita
+    const dataSlash = raw.match(/(\d{2})\/(\d{2})\/(\d{4})/g);
+    if (dataSlash && dataSlash.length > 0) {
+      const p = dataSlash[0].split('/');
+      ddnISO = p[2]+'-'+p[1]+'-'+p[0];
+    } else {
+      const dataC = raw.match(/\b(\d{2})(\d{2})(\d{4})\b/);
+      if (dataC) ddnISO = dataC[3]+'-'+dataC[2]+'-'+dataC[1];
+    }
+
+    // Nome e cognome
+    const token = raw.trim().split(/\s+/).filter(t =>
+      /^[A-ZÀÈÉÌÒÙ']+$/.test(t) && t.length > 1 && !['M','F'].includes(t)
+    );
+    if (token.length >= 2) { cognome = cap(token[0]); nome = cap(token[1]); }
+
+    // Comune
+    let comuneRilevato = token.length >= 3 ? token.slice(2).join(' ').toLowerCase() : '';
+
+    // Compila UI
+    document.getElementById('c-nome').value = nome;
+    document.getElementById('c-cognome').value = cognome;
+    document.getElementById('c-ddn-display').value = ddnISO ? fmtDisplay(ddnISO) : '';
+    document.getElementById('c-doc').value = doc;
+    ['c-nome','c-cognome','c-ddn-display','c-doc'].forEach(id => {
+      document.getElementById(id).classList.toggle('filled', document.getElementById(id).value.length > 0);
+    });
+
+    document.getElementById('label-tipo-doc').textContent = tipo==='ci' ? '🪪 CARTA D\'IDENTITÀ' : '🚗 PATENTE';
+
+    const sel = document.getElementById('c-comune');
+    if (tipo === 'patente') {
+      // La patente non contiene il comune → forza selezione manuale
+      sel.value = '';
+    } else {
+      if (comuneRilevato.includes('mandello')) sel.value='mandello';
+      else if (comuneRilevato.includes('abbadia')) sel.value='abbadia';
+      else if (comuneRilevato.includes('lierna')) sel.value='lierna';
+      else sel.value='';
+    }
+
+    document.getElementById('dati-estratti').style.display = 'block';
+    document.getElementById('stato-camera').style.display = 'none';
+  }
+
+  function resetCamera() {
+    document.getElementById('dati-estratti').style.display = 'none';
+    document.getElementById('risultato').style.display = 'none';
+    document.getElementById('stato-camera').style.display = 'block';
+    ddnISO = '';
+    ['c-nome','c-cognome','c-ddn-display','c-doc'].forEach(id => {
+      document.getElementById(id).value = '';
+      document.getElementById(id).classList.remove('filled');
+    });
+    document.getElementById('c-comune').value = '';
+  }
+
+  // ── Verifica e registra ──
+  function verificaAccesso(mode) {
+    let nome, cognome, ddn, docNum, comune, tipoDoc;
+    if (mode === 'camera') {
+      nome = document.getElementById('c-nome').value.trim();
+      cognome = document.getElementById('c-cognome').value.trim();
+      ddn = ddnISO;
+      docNum = document.getElementById('c-doc').value.trim();
+      comune = document.getElementById('c-comune').value;
+      tipoDoc = tipoDocCamera === 'ci' ? 'Carta d\'identità' : 'Patente';
+    } else {
+      nome = document.getElementById('m-nome').value.trim();
+      cognome = document.getElementById('m-cognome').value.trim();
+      ddn = document.getElementById('m-ddn').value;
+      docNum = document.getElementById('m-ci').value.trim();
+      comune = document.getElementById('m-comune').value;
+      tipoDoc = tipoDocManuale === 'ci' ? 'Carta d\'identità' : 'Patente';
+    }
+
+    if (!nome || !cognome || !ddn || !docNum || !comune) {
+      mostraRisultato('warn','⚠️','Dati incompleti','Compila tutti i campi prima di procedere.');
+      return;
+    }
+
+    // Patente valida solo per maggiorenni (non consente verifica residenza minori)
+    const eta = calcEta(ddn);
+    const maggiorenne = eta >= 18;
+    const comuneOk = COMUNI_ABILITATI.includes(comune);
+    const ora = new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'});
+    const nomeCompleto = nome+' '+cognome;
+    const comuneLabel = COMUNE_LABEL[comune] || comune;
+    const dataOggi = oggi();
+
+    let esito, tipo, dettaglio;
+
+    if (tipoDoc === 'Patente' && !maggiorenne) {
+      mostraRisultato('warn','⚠️','Documento non valido per minori','La patente non è accettata come documento per i minori. Richiedere la carta d\'identità.');
+      return;
+    }
+
+    if (maggiorenne) {
+      esito='ok'; tipo='Accesso consentito'; dettaglio=nomeCompleto+' · '+eta+' anni · '+comuneLabel;
+      mostraRisultato('ok','✅','Accesso consentito', dettaglio);
+    } else if (comuneOk) {
+      esito='ok'; tipo='Minore autorizzato'; dettaglio='Minore residente · '+nomeCompleto+' · '+eta+' anni · '+comuneLabel;
+      mostraRisultato('ok','✅','Accesso consentito', dettaglio);
+    } else {
+      esito='no'; tipo='Negato – minore fuori comune'; dettaglio='Minore ('+eta+' anni) · '+comuneLabel+' non convenzionato';
+      mostraRisultato('no','🚫','Accesso negato', dettaglio);
+    }
+
+    const record = { ora, data:dataOggi, nome:nomeCompleto, tipoDoc, documento:docNum, comune:comuneLabel, eta, maggiorenne:maggiorenne?'sì':'no', esito, tipo, dettaglio };
+
+    if (!logPerGiorno[dataOggi]) logPerGiorno[dataOggi] = [];
+    logPerGiorno[dataOggi].unshift(record);
+
+    aggiornaStats();
+    inviaASheets(record);
+    if (esito==='ok') setTimeout(resetCamera, 3500);
+  }
+
+  // ── Invio a Google Sheets ──
+  async function inviaASheets(record) {
+    const dot = document.getElementById('sync-dot');
+    dot.className = 'sync-dot';
+    try {
+      await fetch(SHEET_URL, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(record)
+      });
+      dot.className = 'sync-dot ok';
+      showToast('✅ Salvato su Google Sheets');
+    } catch(e) {
+      dot.className = 'sync-dot err';
+      showToast('⚠️ Errore invio Sheets — dati salvati in locale');
+    }
+  }
+
+  // ── Dashboard ──
+  function aggiornaStats() {
+    const dataOggi = oggi();
+    const log = logPerGiorno[dataOggi] || [];
+    document.getElementById('s-totale').textContent = log.length;
+    document.getElementById('s-ok').textContent = log.filter(r=>r.esito==='ok').length;
+    document.getElementById('s-no').textContent = log.filter(r=>r.esito==='no').length;
+    document.getElementById('s-minor').textContent = log.filter(r=>r.maggiorenne==='no'&&r.esito==='ok').length;
+  }
+
+  function renderDashboard() {
+    aggiornaStats();
+    const giorni = Object.keys(logPerGiorno).sort((a,b) => {
+      const toDate = s => { const p=s.split('/'); return new Date(p[2],p[1]-1,p[0]); };
+      return toDate(b) - toDate(a);
+    });
+
+    const dayTabsEl = document.getElementById('day-tabs');
+    if (!giorni.length) {
+      dayTabsEl.innerHTML = '<span style="font-size:13px;color:var(--text2);">Nessuna giornata ancora</span>';
+      document.getElementById('log-body').innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--text2);padding:24px;">Nessun accesso registrato</td></tr>';
+      return;
+    }
+
+    if (!giorni.includes(giornoAttivo)) giornoAttivo = giorni[0];
+
+    dayTabsEl.innerHTML = giorni.map(g =>
+      `<button class="day-tab${g===giornoAttivo?' active':''}" onclick="selezionaGiorno('${g}')">${g}</button>`
+    ).join('');
+
+    renderLog(giornoAttivo);
+  }
+
+  function selezionaGiorno(g) {
+    giornoAttivo = g;
+    renderDashboard();
+  }
+
+  function renderLog(giorno) {
+    const log = logPerGiorno[giorno] || [];
+    const tbody = document.getElementById('log-body');
+    if (!log.length) {
+      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--text2);padding:24px;">Nessun accesso per questa giornata</td></tr>';
+      return;
+    }
+    tbody.innerHTML = log.map(r => `<tr>
+      <td>${r.ora}</td>
+      <td style="font-weight:500;">${r.nome}</td>
+      <td style="font-size:12px;color:var(--text2);">${r.tipoDoc === 'Patente' ? '🚗' : '🪪'} <span style="font-family:monospace">${r.documento}</span></td>
+      <td>${r.comune}</td>
+      <td><span class="badge ${r.esito==='ok'?(r.eta<18?'badge-minor':'badge-ok'):'badge-no'}">${r.tipo}</span></td>
+    </tr>`).join('');
+  }
+
+  // ── Export CSV ──
+  function esportaCSV() {
+    const log = logPerGiorno[giornoAttivo] || [];
+    if (!log.length) { alert('Nessun dato da esportare per questa giornata.'); return; }
+    const rows = ['Ora,Data,Nominativo,Tipo Doc,N° Documento,Comune,Età,Maggiorenne,Esito,Dettaglio']
+      .concat(log.map(r => `${r.ora},${r.data},"${r.nome}","${r.tipoDoc}",${r.documento},"${r.comune}",${r.eta},${r.maggiorenne},"${r.tipo}","${r.dettaglio}"`));
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([rows.join('\n')],{type:'text/csv;charset=utf-8;'}));
+    a.download = 'registro_lido_'+giornoAttivo.replace(/\//g,'-')+'.csv';
+    a.click();
+  }
+
+  // ── Risultato ──
+  function mostraRisultato(tipo, emoji, titolo, sub) {
+    const div = document.getElementById('risultato');
+    div.style.display = 'block';
+    div.innerHTML = `<div class="result-box ${tipo}"><div class="result-emoji">${emoji}</div><div class="result-title">${titolo}</div><div class="result-sub">${sub}</div></div>`;
+  }
+
+  // ── Utility ──
+  function calcEta(ddnStr) {
+    let d = ddnStr.includes('-') ? new Date(ddnStr) : (() => { const p=ddnStr.split('/'); return new Date(p[2]+'-'+p[1]+'-'+p[0]); })();
+    const t = new Date();
+    let eta = t.getFullYear()-d.getFullYear();
+    const m = t.getMonth()-d.getMonth();
+    if (m<0||(m===0&&t.getDate()<d.getDate())) eta--;
+    return eta;
+  }
+  function fmtDisplay(iso) { if(!iso)return''; const[y,m,d]=iso.split('-'); return d+'/'+m+'/'+y; }
+  function cap(s) { return s.charAt(0).toUpperCase()+s.slice(1).toLowerCase(); }
+
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 2800);
+  }
+</script>
+</body>
+</html>
